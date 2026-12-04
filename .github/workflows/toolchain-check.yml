@@ -1,0 +1,17 @@
+name: PS3 toolchain check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/toolchain-check.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect PS3DK repository
+        run: |
+          git clone --depth 1 https://github.com/FirebirdTA01/PS3DK.git ps3dk
+          ls -la ps3dk
+          find ps3dk -maxdepth 3 -iname '*readme*' -o -iname '*sprx*' -o -iname '*docker*'
