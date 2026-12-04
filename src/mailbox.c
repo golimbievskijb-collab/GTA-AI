@@ -1,19 +1,51 @@
 #include <stdio.h>
 #include <string.h>
 #include "command_protocol.h"
+
+#ifndef GTA_AI_MAILBOX_DIR
+#define GTA_AI_MAILBOX_DIR "/dev_hdd0/tmp"
+#endif
+#define COMMAND_FILE GTA_AI_MAILBOX_DIR "/gta_ai_command.txt"
+#define CLAIM_FILE   GTA_AI_MAILBOX_DIR "/gta_ai_command.processing"
+#define REPLY_TMP    GTA_AI_MAILBOX_DIR "/gta_ai_reply.tmp"
+#define REPLY_FILE   GTA_AI_MAILBOX_DIR "/gta_ai_reply.txt"
+
+/* Diagnostic mailbox only: no game code or memory writes.
+   Failed commands remain in .processing for inspection and recovery. */
 int gta_ai_poll(void) {
     char cmd[128];
-    FILE *in = fopen("/dev_hdd0/tmp/gta_ai_command.txt", "r");
-    if (!in) return 0;
-    if (!fgets(cmd, sizeof cmd, in)) { fclose(in); return -1; }
-    fclose(in);
-    cmd[strcspn(cmd, "\r\n")] = 0;
-    FILE *out = fopen("/dev_hdd0/tmp/gta_ai_reply.tmp", "w");
+    size_t len;
+    int complete;
+    FILE *in;
+    FILE *out;
+    int ok;
+
+    /* Never overwrite an interrupted command from an earlier poll. */
+    in = fopen(CLAIM_FILE, "r");
+    if (in) { fclose(in); return -1; }
+    if (rename(COMMAND_FILE, CLAIM_FILE) != 0) return 0;
+    in = fopen(CLAIM_FILE, "r");
+    if (!in) return -1;
+    if (!fgets(cmd, sizeof cmd, in)) {
+        fclose(in);
+        return -1;
+    }
+    len = strlen(cmd);
+    complete = (len > 0 && cmd[len - 1] == '\n');
+    if (!complete && !feof(in)) {
+        fclose(in);
+        return -1; /* reject a truncated prefix */
+    }
+    if (fclose(in) != 0) return -1;
+    cmd[strcspn(cmd, "\r\n")] = '\0';
+
+    out = fopen(REPLY_TMP, "w");
     if (!out) return -1;
-    int ok = fprintf(out, "%s\n", gta_ai_reply(cmd)) >= 0;
+    ok = fprintf(out, "%s\n", gta_ai_reply(cmd)) >= 0;
+    if (fflush(out) != 0) ok = 0;
     if (fclose(out) != 0) ok = 0;
-    if (!ok) return -1;
-    if (rename("/dev_hdd0/tmp/gta_ai_reply.tmp", "/dev_hdd0/tmp/gta_ai_reply.txt") != 0) return -1;
-    remove("/dev_hdd0/tmp/gta_ai_command.txt");
+    if (!ok) { remove(REPLY_TMP); return -1; }
+    if (rename(REPLY_TMP, REPLY_FILE) != 0) return -1;
+    if (remove(CLAIM_FILE) != 0) return -1;
     return 1;
 }
