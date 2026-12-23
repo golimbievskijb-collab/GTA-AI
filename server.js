@@ -90,7 +90,7 @@ function action(r,p,msg) {
   }
   if(msg.action==="leave"){removePlayer(r,p);return;}
   if(!r.started) return tell(p,"Игра ещё не началась.");
-  if(r.turn!==i) return tell(p,"Сейчас ход другого игрока.");
+  if(r.turn!==i && !(msg.action==="play" && r.phase==="attack" && i!==r.defender)) return tell(p,"Сейчас ход другого игрока.");
   if(msg.action==="play"){
     if(r.phase!=="attack" || i===r.defender) return tell(p,"Сейчас нельзя подкидывать.");
     const c=p.hand.find(x=>x.id===msg.cardId); if(!c)return tell(p,"Этой карты нет в руке.");
