@@ -37,7 +37,7 @@
 <div class="modal hidden" id="cheatModal"><div class="modalbox"><h3>Подложить карту</h3><div class="sub">Выбери карту. Соперники могут проверить ход.</div><div class="field"><label>Масть</label><select id="cheatSuit"><option>♠</option><option>♥</option><option>♦</option><option>♣</option></select></div><div class="cheatgrid" id="cheatRanks"></div><button class="btn alt" id="cancelCheat" style="width:100%;margin-top:10px">Отмена</button></div></div>
 <script>
 const $=id=>document.getElementById(id);
-let ws, myId=null, roomCode=null, state=null, selected=null, reconnectTimer=null;
+let ws, myId=null, roomCode=null, state=null, selected=null, transferArmed=false, reconnectTimer=null;
 function connect(){const proto=location.protocol==="https:"?"wss:":"ws:";ws=new WebSocket(proto+"//"+location.host);ws.onopen=()=>{$("connection").textContent="В сети";ws.send(JSON.stringify({type:"list"}));};ws.onclose=()=>{$("connection").textContent="Нет связи";clearTimeout(reconnectTimer);reconnectTimer=setTimeout(connect,2500);};ws.onerror=()=>{$("connection").textContent="Ошибка сети";};ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==="rooms")renderRooms(m.rooms);if(m.type==="joined"){myId=m.id;roomCode=m.code;$("lobby").classList.add("hidden");$("tableScreen").classList.remove("hidden");$("roomTitle").textContent="Комната "+roomCode;}if(m.type==="state"){state=m;renderGame();}if(m.type==="notice"||m.type==="error")toast(m.text);};}
 function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));else toast("Нет соединения с сервером");}
 function name(){return $("playerName").value.trim()||"Игрок";}
@@ -50,12 +50,12 @@ $("tableCards").innerHTML="";if(s.table.length){s.table.forEach(t=>{const pair=d
 $("hand").innerHTML="";(me?.hand||[]).forEach(c=>{const el=document.createElement("div");el.innerHTML=cardHTML(c);const card=el.firstChild;if(selected===c.id)card.classList.add("selected");card.onclick=()=>{selected=c.id;actCard(c.id);};$("hand").append(card);});$("handCount").textContent=(me?.hand||[]).length+" карт";
 const acts=$("actions");acts.innerHTML="";const add=(label,fn,cls="btn")=>{const b=document.createElement("button");b.className=cls;b.textContent=label;b.onclick=fn;acts.append(b);};
 if(!s.started){if(s.owner===myId)add("Начать игру",()=>send({action:"start"}));add("Обновить",()=>send({type:"list"}),"btn alt");}
-else if(s.turn===myId){if(s.phase==="defend"){add("Взять карты",()=>send({action:"take"}),"btn danger");}else if(s.table.length)add("Завершить атаку",()=>send({action:"pass"}),"btn gold");}
+else if(s.turn===myId){if(s.phase==="defend"){if(s.room.mode==="transfer"&&s.players.length>=3)add("Перевести",()=>{transferArmed=true;toast("Теперь выбери карту того же достоинства");},"btn gold");add("Взять карты",()=>{transferArmed=false;send({action:"take"});},"btn danger");}else if(s.table.length)add("Завершить атаку",()=>send({action:"pass"}),"btn gold");}
 if(s.cheatMode&&s.started&&s.turn===myId&&s.phase==="attack")add("Шулерить",()=>$("cheatModal").classList.remove("hidden"),"btn gold");
 if(s.cheatMode&&s.lastCheat&&s.lastCheat.player!==myId)add("Проверить ход",()=>send({action:"check"}),"btn danger");
 if(s.owner===myId&&!s.started)add("Старт партии",()=>send({action:"start"}),"btn");
 }
-function actCard(id){if(!state||!state.started||state.turn!==myId)return;const t=state.table;if(state.phase==="attack"&&state.attacker===myId)send({action:"play",cardId:id});else if(state.phase==="defend"&&state.defender===myId){const idx=t.findIndex(x=>!x.defense);if(idx>=0)send({action:"beat",cardId:id,index:idx});} }
+function actCard(id){if(!state||!state.started||state.turn!==myId)return;const t=state.table;if(state.phase==="attack"&&state.attacker===myId)send({action:"play",cardId:id});else if(state.phase==="defend"&&state.defender===myId){if(transferArmed){send({action:"transfer",cardId:id});transferArmed=false;}else{const idx=t.findIndex(x=>!x.defense);if(idx>=0)send({action:"beat",cardId:id,index:idx});}} }
 function toast(t){const el=document.createElement("div");el.className="notice";el.textContent=t;document.body.append(el);setTimeout(()=>el.remove(),2600);}
 $("showCreate").onclick=()=>$("createModal").classList.remove("hidden");$("cancelCreate").onclick=()=>$("createModal").classList.add("hidden");
 $("createBtn").onclick=()=>{send({type:"create",name:$("roomName").value,playerName:name(),max:$("maxPlayers").value,deckSize:$("deckSize").value,mode:$("mode").value,password:$("roomPassword").value,cheatMode:$("cheatMode").checked});$("createModal").classList.add("hidden");};
