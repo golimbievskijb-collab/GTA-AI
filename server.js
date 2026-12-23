@@ -54,7 +54,7 @@ function beats(a,d,trump) {
 function startGame(r) {
   if(r.players.length<2) return false;
   r.deck=makeDeck(r.deckSize); r.discard=[]; r.table=[];
-  r.trump=r.deck[r.deck.length-1].suit;
+  r.trump=(r.deck.find(c=>c.suit!=="★")||r.deck[r.deck.length-1]).suit;
   for(const p of r.players) p.hand=[];
   for(let n=0;n<6;n++) for(const p of r.players) if(r.deck.length) p.hand.push(r.deck.pop());
   let low=Infinity, idx=0;
@@ -106,6 +106,12 @@ function action(r,p,msg) {
     p.hand=p.hand.filter(x=>x.id!==c.id); t.defense=c;
     r.phase=r.table.every(x=>x.defense)?"attack":"defend";
     r.turn=r.phase==="attack"?r.attacker:r.defender; r.message="Карта побита";
+  } else if(msg.action==="transfer"){
+    if(r.mode!=="transfer" || r.players.length<3 || r.phase!=="defend" || i!==r.defender) return tell(p,"Перевод доступен в переводном режиме при 3+ игроках.");
+    const c=p.hand.find(x=>x.id===msg.cardId); if(!c)return tell(p,"Этой карты нет в руке.");
+    if(!r.table.length || !r.table.every(x=>x.attack.rank===c.rank))return tell(p,"Для перевода нужна карта того же достоинства.");
+    const next=(i+1)%r.players.length; if(next===r.attacker || r.table.length+1>r.players[next].hand.length)return tell(p,"Следующий игрок не может принять перевод.");
+    p.hand=p.hand.filter(x=>x.id!==c.id);r.table.push({attack:c,defense:null,by:p.id,cheat:false});r.defender=next;r.turn=next;r.phase="defend";r.message=p.name+" перевёл ход";
   } else if(msg.action==="take"){
     if(i!==r.defender || r.phase!=="defend")return tell(p,"Сейчас нельзя брать.");
     nextRound(r,true);
@@ -114,6 +120,7 @@ function action(r,p,msg) {
     nextRound(r,false);
   } else if(msg.action==="cheat"){
     if(!r.cheatMode)return tell(p,"Режим шулера выключен.");
+    if(p.cheater)return tell(p,"Ты уже пойман на шулерстве в этой партии.");
     if(i===r.defender || r.phase!=="attack")return tell(p,"Сейчас нельзя жульничать.");
     const c={id:"CHEAT-"+uid(),suit:msg.suit,rank:msg.rank};
     if(!suits.includes(c.suit)||!ranks54.includes(c.rank))return tell(p,"Некорректная карта.");
@@ -124,7 +131,7 @@ function action(r,p,msg) {
     if(r.lastCheat.player===p.id)return tell(p,"Нельзя проверять собственный ход.");
     const x=r.lastCheat, offender=r.players.find(q=>q.id===x.player);
     if(x.tableIndex<r.table.length && r.table[x.tableIndex]?.cheat){
-      r.table.splice(x.tableIndex,1); if(offender)offender.cheater=true;
+      const removed=r.table.splice(x.tableIndex,1)[0]; if(removed?.defense){const defender=r.players[r.defender];if(defender)defender.hand.push(removed.defense);} if(offender)offender.cheater=true;
       r.turn=r.attacker;r.phase="attack";r.message="Шулер пойман! Ход отменён.";
     } else r.message="Проверка не подтвердила обман.";
     r.lastCheat=null;
